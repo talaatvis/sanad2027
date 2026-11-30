@@ -17,6 +17,7 @@
 <label class="btn" style="background:#3a6ea5">Choose photo from library<input id="file2" type="file" accept="image/*" hidden></label>
 <img id="pic" alt="">
 <div id="card"></div>
+<button id="speak" class="alt" style="display:none">🔊 Play voice message</button>
 <details id="raw" style="display:none;margin-top:8px"><summary>What I read (OCR text)</summary><pre id="ocr" style="white-space:pre-wrap;font-size:12px"></pre></details>
 <div id="act">
  <button id="rem">Taken – remind me (adds Calendar alarm)</button>
@@ -45,8 +46,15 @@ function match(ocr){
 }
 // ---- UI ----
 const $=id=>document.getElementById(id); let cur;
-const say=t=>{try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}catch(e){}};
-function show(title,body,color){const c=$("card");c.style.display="block";c.style.background=color;c.innerHTML="<b></b>";c.firstChild.textContent=title;c.append(body);say(title+". "+body)}
+let ctx,lastSpoken="";
+const unlock=()=>{try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}
+ try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u)}catch(e){}};
+const say=t=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-US";u.rate=.95;u.volume=1;speechSynthesis.speak(u)}catch(e){}};
+const clean=(t,b)=>(t.replace(/[✓!]/g,"")+". "+b.replace(/\n+/g,". ").replace(/\bmg\b/g,"milligrams"));
+function show(title,body,color,spoken){const c=$("card");c.style.display="block";c.style.background=color;c.innerHTML="<b></b>";c.firstChild.textContent=title;c.append(body);
+ lastSpoken=spoken||clean(title,body); $("speak").style.display=body==="Please wait"||body.startsWith("Please wait")?"none":"block"; if(!body.startsWith("Please wait")) say(lastSpoken)}
+document.querySelectorAll("label.btn").forEach(l=>l.addEventListener("click",unlock));
+$("speak").onclick=()=>{unlock();say(lastSpoken)};
 let worker;
 async function prep(file){ // shrink huge phone photos, grayscale, stretch contrast
  const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(file)});
@@ -68,7 +76,7 @@ async function scan(f){
   for(const m of ["11","3"]){await worker.setParameters({tessedit_pageseg_mode:m}); text+="\n"+(await worker.recognize(c)).data.text}
   $("ocr").textContent=text; $("raw").style.display="block";
   cur=match(text); const r=cur.rx;
-  if(cur.s=="MATCH"){show("✓ Medication matched",`${r.drug} ${r.mg} mg (${r.form})\n\nFound in your prescription.\nDose: ${r.dose}\nSchedule: ${r.notes}\n\nYou can take it as prescribed.`,"#148c50");$("act").style.display="block"}
+  if(cur.s=="MATCH"){show("✓ Medication matched",`${r.drug} ${r.mg} mg (${r.form})\n\nFound in your prescription.\nDose: ${r.dose}\nSchedule: ${r.notes}\n\nYou can take it as prescribed.`,"#148c50",`Medication matched. ${r.drug} ${r.mg} milligrams. Found in your prescription. Dose: ${r.dose.replace(/\bmg\b/,"milligrams")}. ${r.notes}. You can take it as prescribed.`);$("act").style.display="block"}
   else if(cur.s=="MISMATCH") show("! Strength mismatch",`Scanned: ${r.drug} ${cur.mg??"?"} mg\nPrescribed: ${r.drug} ${r.mg} mg\n\nDo NOT take it yet. Double-check the name and strength and consult your pharmacist.`,"#c82828");
   else if(cur.s=="NOT_PRESCRIBED") show("! Not in your prescription",`${cur.drug} was recognized but is not prescribed to you.\n\nAsk your pharmacist or doctor before taking it.`,"#c82828");
   else show("I am not sure","I could not read the name and strength clearly. Please rescan (good light, flat package, fill the frame).","#777");
@@ -76,11 +84,11 @@ async function scan(f){
 }
 $("file").onchange=e=>scan(e.target.files[0]); $("file2").onchange=e=>scan(e.target.files[0]);
 function alarm(){ // in-page alarm: beep + voice + popup
- try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();setTimeout(()=>o.stop(),1500)}catch(e){}
+ try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();for(let i=0;i<3;i++){const o=ctx.createOscillator();o.connect(ctx.destination);o.frequency.value=880;o.start(ctx.currentTime+i*.7);o.stop(ctx.currentTime+i*.7+.4)}}catch(e){}
  const m=`Time to take ${cur.rx.drug} ${cur.rx.dose}`; say(m); setTimeout(()=>alert("⏰ "+m),100);
 }
 $("test").onclick=()=>{ // user tap unlocks audio on iOS
- try{new (window.AudioContext||window.webkitAudioContext)().resume()}catch(e){}
+ unlock();
  alert("Alarm set for 20 seconds. Keep this page open."); setTimeout(alarm,20000)};
 $("rem").onclick=()=>{ // .ics with a VALARM -> iPhone Calendar fires a real alert
  const r=cur.rx, d=new Date(Date.now()+r.hours*3600e3), z=x=>x.toISOString().replace(/[-:]/g,"").split(".")[0]+"Z";
