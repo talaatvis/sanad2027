@@ -12,25 +12,29 @@
  #card{display:none;margin-top:14px;padding:16px;border-radius:14px;color:#fff;white-space:pre-line;line-height:1.4}
  #card b{font-size:21px;display:block;margin-bottom:6px} #act{display:none} small{color:#555}
 </style></head><body>
-<h1>Sanad | سند — Medication check</h1>
-<label class="btn">Scan with camera<input id="file" type="file" accept="image/*" capture="environment" hidden></label>
-<label class="btn" style="background:#3a6ea5">Choose photo from library<input id="file2" type="file" accept="image/*" hidden></label>
+<button id="lang" class="alt" style="width:auto;display:inline-block;padding:8px 16px;margin:0 0 6px">العربية</button>
+<h1 id="h">Sanad | سند — Medication check</h1>
+<label class="btn" id="l1">Scan with camera<input id="file" type="file" accept="image/*" capture="environment" hidden></label>
+<label class="btn" id="l2" style="background:#3a6ea5">Choose photo from library<input id="file2" type="file" accept="image/*" hidden></label>
 <img id="pic" alt="">
 <div id="card"></div>
 <button id="speak" class="alt" style="display:none">🔊 Play voice message</button>
-<details id="raw" style="display:none;margin-top:8px"><summary>What I read (OCR text)</summary><pre id="ocr" style="white-space:pre-wrap;font-size:12px"></pre></details>
+<details id="raw" style="display:none;margin-top:8px"><summary id="sum">What I read (OCR text)</summary><pre id="ocr" style="white-space:pre-wrap;font-size:12px"></pre></details>
 <div id="act">
  <button id="rem">Taken – remind me (adds Calendar alarm)</button>
  <button id="test" class="alt">Demo: ring alarm in 20 seconds</button>
- <small>The 20-second alarm needs this page to stay open. The Calendar alarm works even when it is closed.</small>
+ <small id="note">The 20-second alarm needs this page to stay open. The Calendar alarm works even when it is closed.</small>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 // ---- "prescription table" (simulated patient data) ----
 const RX=[
- {drug:"Atorvastatin",mg:20, form:"Tablet",dose:"1 tablet (20 mg)", hours:24,notes:"Once daily in the evening"},
- {drug:"Metformin",   mg:500,form:"Tablet",dose:"1 tablet (500 mg)",hours:12,notes:"Twice daily with meals"},
- {drug:"Amlodipine",  mg:5,  form:"Tablet",dose:"1 tablet (5 mg)",  hours:24,notes:"Once daily in the morning"}];
+ {drug:"Atorvastatin",mg:20, form:"Tablet",dose:"1 tablet (20 mg)", hours:24,notes:"Once daily in the evening",
+  drugAr:"أتورفاستاتين",formAr:"أقراص",doseAr:"قرص واحد (20 ملغ)",notesAr:"مرة واحدة يوميًا في المساء"},
+ {drug:"Metformin",   mg:500,form:"Tablet",dose:"1 tablet (500 mg)",hours:12,notes:"Twice daily with meals",
+  drugAr:"ميتفورمين",formAr:"أقراص",doseAr:"قرص واحد (500 ملغ)",notesAr:"مرتان يوميًا مع الوجبات"},
+ {drug:"Amlodipine",  mg:5,  form:"Tablet",dose:"1 tablet (5 mg)",  hours:24,notes:"Once daily in the morning",
+  drugAr:"أملوديبين",formAr:"أقراص",doseAr:"قرص واحد (5 ملغ)",notesAr:"مرة واحدة يوميًا في الصباح"}];
 const OTHER=["paracetamol","panadol","ibuprofen","aspirin","diclofenac","omeprazole","warfarin","simvastatin","rosuvastatin","insulin","amoxicillin"];
 
 function lev(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(c[j-1]+1,p[j]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[b.length]}
@@ -46,15 +50,45 @@ function match(ocr){
 }
 // ---- UI ----
 const $=id=>document.getElementById(id); let cur;
-let ctx,lastSpoken="";
+let ctx,lastSpoken="",LANG="en"; const L=(e,a)=>LANG=="ar"?a:e;
 const unlock=()=>{try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}
  try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u)}catch(e){}};
-const say=t=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-US";u.rate=.95;u.volume=1;speechSynthesis.speak(u)}catch(e){}};
-const clean=(t,b)=>(t.replace(/[✓!]/g,"")+". "+b.replace(/\n+/g,". ").replace(/\bmg\b/g,"milligrams"));
+const say=t=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=L("en-US","ar-SA");
+ const v=speechSynthesis.getVoices().find(v=>v.lang.replace("_","-").toLowerCase().startsWith(LANG)); if(v)u.voice=v;
+ u.rate=.95;u.volume=1;speechSynthesis.speak(u)}catch(e){}};
+const clean=(t,b)=>t.replace(/[✓!]/g,"")+". "+b.replace(/\n+/g,". ").replace(/\bmg\b/g,"milligrams").replace(/ملغ/g,"ملليغرام");
 function show(title,body,color,spoken){const c=$("card");c.style.display="block";c.style.background=color;c.innerHTML="<b></b>";c.firstChild.textContent=title;c.append(body);
- lastSpoken=spoken||clean(title,body); $("speak").style.display=body==="Please wait"||body.startsWith("Please wait")?"none":"block"; if(!body.startsWith("Please wait")) say(lastSpoken)}
+ lastSpoken=spoken&&spoken!=="wait"?spoken:clean(title,body); $("speak").style.display=spoken==="wait"?"none":"block"; if(spoken!=="wait") say(lastSpoken)}
 document.querySelectorAll("label.btn").forEach(l=>l.addEventListener("click",unlock));
 $("speak").onclick=()=>{unlock();say(lastSpoken)};
+function render(){
+ if(!cur) return; const r=cur.rx, mg=cur.mg??"?"; $("act").style.display="none";
+ if(cur.s=="MATCH"){
+  show(L("✓ Medication matched","✓ تطابق الدواء"),
+   L(`${r.drug} ${r.mg} mg (${r.form})\n\nFound in your prescription.\nDose: ${r.dose}\nSchedule: ${r.notes}\n\nYou can take it as prescribed.`,
+     `${r.drugAr} ${r.mg} ملغ (${r.formAr})\n\nموجود في وصفتك الطبية.\nالجرعة: ${r.doseAr}\nالجدول: ${r.notesAr}\n\nيمكنك تناوله كما وُصف لك.`),"#148c50");
+  $("act").style.display="block";
+ } else if(cur.s=="MISMATCH") show(L("! Strength mismatch","! عدم تطابق التركيز"),
+   L(`Scanned: ${r.drug} ${mg} mg\nPrescribed: ${r.drug} ${r.mg} mg\n\nDo NOT take it yet. Double-check the name and strength and consult your pharmacist.`,
+     `الممسوح: ${r.drugAr} ${mg} ملغ\nالموصوف: ${r.drugAr} ${r.mg} ملغ\n\nلا تتناوله الآن. تأكد من الاسم والتركيز واستشر الصيدلي.`),"#c82828");
+ else if(cur.s=="NOT_PRESCRIBED") show(L("! Not in your prescription","! غير موجود في وصفتك"),
+   L(`${cur.drug} was recognized but is not prescribed to you.\n\nAsk your pharmacist or doctor before taking it.`,
+     `تم التعرف على ${cur.drug} لكنه غير موصوف لك.\n\nاسأل الصيدلي أو الطبيب قبل تناوله.`),"#c82828");
+ else show(L("I am not sure","لست متأكدًا"),
+   L("I could not read the name and strength clearly. Please rescan (good light, flat package, fill the frame).",
+     "لم أتمكن من قراءة الاسم والتركيز بوضوح. أعد المسح (إضاءة جيدة، علبة مسطحة، املأ الإطار)."),"#777");
+}
+function applyUI(){ const a=LANG=="ar"; document.documentElement.dir=a?"rtl":"ltr"; document.documentElement.lang=LANG;
+ $("lang").textContent=a?"English":"العربية";
+ $("h").textContent=a?"سند | Sanad — فحص الدواء":"Sanad | سند — Medication check";
+ $("l1").firstChild.textContent=a?"المسح بالكاميرا":"Scan with camera";
+ $("l2").firstChild.textContent=a?"اختيار صورة من المعرض":"Choose photo from library";
+ $("rem").textContent=a?"تم تناوله – ذكّرني (تنبيه في التقويم)":"Taken – remind me (adds Calendar alarm)";
+ $("test").textContent=a?"تجربة: تنبيه بعد 20 ثانية":"Demo: ring alarm in 20 seconds";
+ $("speak").textContent=a?"🔊 تشغيل الرسالة الصوتية":"🔊 Play voice message";
+ $("sum").textContent=a?"ما تم قراءته (نص OCR)":"What I read (OCR text)";
+ $("note").textContent=a?"تنبيه الـ20 ثانية يتطلب إبقاء الصفحة مفتوحة. تنبيه التقويم يعمل حتى لو أغلقت الصفحة.":"The 20-second alarm needs this page to stay open. The Calendar alarm works even when it is closed."}
+$("lang").onclick=()=>{unlock();LANG=LANG=="en"?"ar":"en";applyUI();render()};
 let worker;
 async function prep(file){ // shrink huge phone photos, grayscale, stretch contrast
  const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(file)});
@@ -70,30 +104,26 @@ async function prep(file){ // shrink huge phone photos, grayscale, stretch contr
 async function scan(f){
  if(!f) return;
  $("pic").src=URL.createObjectURL(f); $("pic").style.display="block"; $("act").style.display="none";
- show("Reading package…","Please wait (first time downloads the OCR files)","#555");
+ show(L("Reading package…","جارٍ قراءة العبوة…"),L("Please wait (first time downloads the OCR files)","يرجى الانتظار (أول مرة يتم تنزيل ملفات القراءة)"),"#555","wait");
  try{
   const c=await prep(f); worker=worker||await Tesseract.createWorker("eng"); let text="";
   for(const m of ["11","3"]){await worker.setParameters({tessedit_pageseg_mode:m}); text+="\n"+(await worker.recognize(c)).data.text}
   $("ocr").textContent=text; $("raw").style.display="block";
-  cur=match(text); const r=cur.rx;
-  if(cur.s=="MATCH"){show("✓ Medication matched",`${r.drug} ${r.mg} mg (${r.form})\n\nFound in your prescription.\nDose: ${r.dose}\nSchedule: ${r.notes}\n\nYou can take it as prescribed.`,"#148c50",`Medication matched. ${r.drug} ${r.mg} milligrams. Found in your prescription. Dose: ${r.dose.replace(/\bmg\b/,"milligrams")}. ${r.notes}. You can take it as prescribed.`);$("act").style.display="block"}
-  else if(cur.s=="MISMATCH") show("! Strength mismatch",`Scanned: ${r.drug} ${cur.mg??"?"} mg\nPrescribed: ${r.drug} ${r.mg} mg\n\nDo NOT take it yet. Double-check the name and strength and consult your pharmacist.`,"#c82828");
-  else if(cur.s=="NOT_PRESCRIBED") show("! Not in your prescription",`${cur.drug} was recognized but is not prescribed to you.\n\nAsk your pharmacist or doctor before taking it.`,"#c82828");
-  else show("I am not sure","I could not read the name and strength clearly. Please rescan (good light, flat package, fill the frame).","#777");
- }catch(err){show("Could not read the image","Please rescan.","#777")}
+  cur=match(text); render();
+ }catch(err){show(L("Could not read the image","تعذرت قراءة الصورة"),L("Please rescan.","يرجى إعادة المسح."),"#777")}
 }
 $("file").onchange=e=>scan(e.target.files[0]); $("file2").onchange=e=>scan(e.target.files[0]);
 function alarm(){ // in-page alarm: beep + voice + popup
  try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();for(let i=0;i<3;i++){const o=ctx.createOscillator();o.connect(ctx.destination);o.frequency.value=880;o.start(ctx.currentTime+i*.7);o.stop(ctx.currentTime+i*.7+.4)}}catch(e){}
- const m=`Time to take ${cur.rx.drug} ${cur.rx.dose}`; say(m); setTimeout(()=>alert("⏰ "+m),100);
+ const m=L(`Time to take ${cur.rx.drug} ${cur.rx.dose}`,`حان وقت تناول ${cur.rx.drugAr}، ${cur.rx.doseAr}`); say(m); setTimeout(()=>alert("⏰ "+m),100);
 }
 $("test").onclick=()=>{ // user tap unlocks audio on iOS
  unlock();
- alert("Alarm set for 20 seconds. Keep this page open."); setTimeout(alarm,20000)};
+ alert(L("Alarm set for 20 seconds. Keep this page open.","تم ضبط التنبيه بعد 20 ثانية. أبقِ الصفحة مفتوحة.")); setTimeout(alarm,20000)};
 $("rem").onclick=()=>{ // .ics with a VALARM -> iPhone Calendar fires a real alert
  const r=cur.rx, d=new Date(Date.now()+r.hours*3600e3), z=x=>x.toISOString().replace(/[-:]/g,"").split(".")[0]+"Z";
  const ics=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Sanad//Demo//EN","BEGIN:VEVENT","UID:"+Date.now()+"@sanad",
-  "DTSTAMP:"+z(new Date()),"DTSTART:"+z(d),"DTEND:"+z(new Date(+d+600e3)),"SUMMARY:Take "+r.drug+" "+r.dose,
+  "DTSTAMP:"+z(new Date()),"DTSTART:"+z(d),"DTEND:"+z(new Date(+d+600e3)),"SUMMARY:Take "+r.drug+" "+r.dose+" / تناول "+r.drugAr,
   "BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Take "+r.drug,"TRIGGER:PT0S","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n");
  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([ics],{type:"text/calendar"})); a.download="sanad-dose.ics"; a.click();
 };
